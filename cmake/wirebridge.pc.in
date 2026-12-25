@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/@PC_PREFIX@
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: WireBridge
+Description: C23 runtime for native Wireshark dissector plugins
+Version: @PROJECT_VERSION@
+Requires.private: wireshark
+Libs: -L${libdir} -lwirebridge
+Cflags: -I${includedir}
