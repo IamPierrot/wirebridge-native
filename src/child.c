@@ -84,7 +84,11 @@ void wb_call_children(const wb_result *result, const wb_target *targets, tvbuff_
             } else if (b->kind == WB_UINT) {
                 dissector_try_uint(targets[i].table, b->number, part, pi, tree);
             } else {
+#if WIRESHARK_VERSION_MAJOR == 4 && WIRESHARK_VERSION_MINOR < 6
+                dissector_try_string_new(targets[i].table, b->key, part, pi, tree, true, NULL);
+#else
                 dissector_try_string_with_data(targets[i].table, b->key, part, pi, tree, true, NULL);
+#endif
             }
         }
     }

@@ -1,0 +1,91 @@
+name: Linux packages
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian
+            image: debian:trixie
+          - distro: arch
+            image: archlinux:base-devel
+    container: ${{ matrix.image }}
+    env:
+      DISTRO: ${{ matrix.distro }}
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install build and test tools
+        run: |
+          if [ "$DISTRO" = debian ]; then
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential ca-certificates cmake git pkgconf libwireshark-dev tshark
+          else
+            pacman -Syu --noconfirm --needed git cmake wireshark-cli lua
+          fi
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build and test as an unprivileged user
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          runuser -u builder -- sh packaging/build.sh "$DISTRO"
+      - name: Install the package and load a Go plugin
+        run: |
+          if [ "$DISTRO" = debian ]; then
+            apt-get install -y ./build/dist/*.deb
+          else
+            pacman -U --noconfirm build/dist/*.pkg.tar.zst
+          fi
+          runuser -u builder -- env PATH="$PATH" sh -euc '
+            pkg-config --modversion wirebridge
+            cc -std=gnu23 -fPIC -shared tests/sample.c -o build/installed.so $(pkg-config --cflags --libs wirebridge)
+            cd build
+            go mod init example.com/consumer
+            go get github.com/IamPierrot/wirebridge-go@v1.0.1
+            CGO_ENABLED=1 go build -buildmode=c-shared -o multi.so github.com/IamPierrot/wirebridge-go/examples/multi
+            sh ../tests/dissect.sh installed.so multi.so
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wirebridge-${{ matrix.distro }}
+          path: build/dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wirebridge-*
+          merge-multiple: true
+          path: dist
+      - name: Publish packages with checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum *.deb *.pkg.tar.zst > SHA256SUMS
+          gh release create "$TAG" --verify-tag --title "WireBridge native $TAG" \
+            --notes "Install the Debian 13 amd64 .deb with apt or the Arch x86_64 .pkg.tar.zst with pacman. Both include libwirebridge.so.1, the headers and pkg-config metadata. See [installation instructions](https://github.com/$GH_REPO/blob/$TAG/README.md)." \
+            *.deb *.pkg.tar.zst SHA256SUMS
