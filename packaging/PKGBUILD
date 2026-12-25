@@ -1,0 +1,13 @@
+pkgname=wirebridge
+pkgver=$version
+pkgrel=1
+pkgdesc="WireBridge shared runtime and development headers for Wireshark $abi"
+arch=('x86_64')
+url='https://github.com/IamPierrot/wirebridge-native'
+license=('MIT')
+depends=("wireshark-cli>=$abi" "wireshark-cli<$next" 'pkgconf')
+options=('!debug')
+
+package() {
+    DESTDIR="$pkgdir" cmake --install "$startdir"
+}

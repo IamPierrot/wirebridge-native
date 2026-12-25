@@ -22,6 +22,7 @@ configure_file(cmake/wirebridge.pc.in wirebridge.pc @ONLY)
 install(TARGETS wirebridge LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(DIRECTORY include/wirebridge DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wirebridge.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/wirebridge)
 
 if(BUILD_TESTING)
     add_executable(validate tests/validate.c)
